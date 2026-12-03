@@ -133,18 +133,50 @@ const I18N = {
   spec_th_size: { zh: "尺寸", en: "Size" },
   spec_th_ratio: { zh: "比例", en: "Ratio" },
 
-  footer: { zh: "本地图片处理工具 · 图片不上传服务器 · © %Y img-cropper", en: "Local image tool · nothing uploaded · © %Y img-cropper" },
+  brand: { zh: "御风 YUFENG", en: "YUFENG" },
+  crumbs: { zh: "工具 / IMAGE CROPPER", en: "TOOL / IMAGE CROPPER" },
+  rail_aria: { zh: "作品导航", en: "Projects navigation" },
+  rail_collapse: { zh: "收起侧栏", en: "Collapse sidebar" },
+  rail_expand: { zh: "展开侧栏", en: "Expand sidebar" },
+  rail_open: { zh: "打开作品导航", en: "Open projects navigation" },
+  theme_aria: { zh: "切换主题", en: "Toggle theme" },
+
+  layer_untitled: { zh: "未命名", en: "Untitled" },
+  layer_watermark: { zh: "〔水印〕", en: " [watermark]" },
+  default_text: { zh: "双击编辑文字", en: "Double-click to edit" },
+  move_up: { zh: "上移", en: "Move up" },
+  move_down: { zh: "下移", en: "Move down" },
+  duplicate: { zh: "复制", en: "Duplicate" },
+  delete: { zh: "删除", en: "Delete" },
+  size_need_upload: { zh: "上传图片后显示", en: "Shown after upload" },
+  err_file: { zh: "请选择图片文件", en: "Please choose an image file" },
+  err_no_image: { zh: "请先上传图片", en: "Please upload an image first" },
+  err_crop: { zh: "裁剪失败，请重试", en: "Crop failed, please try again" },
+  err_export: { zh: "导出失败，浏览器可能不支持该格式", en: "Export failed — your browser may not support this format" },
+  err_no_layer: { zh: "先添加文字图层再保存", en: "Add a text layer before saving" },
+  tpl_prompt: { zh: "模板名称：", en: "Template name: " },
+  tpl_default: { zh: "我的模板", en: "My template" },
 
   lang_switch_label: { zh: "语言", en: "Language" }
 };
 
 (function () {
-  const KEY = "imgcropper_lang";
+  const KEY = "yf-lang";
   let _lang = null;
-  try { _lang = localStorage.getItem(KEY); } catch (e) {}
+  // URL 参数优先（跨站接力），其次 localStorage（新旧键兼容）
+  try {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (q === "zh" || q === "en") {
+      _lang = q;
+      try { localStorage.setItem(KEY, q); } catch (e) {}
+    }
+  } catch (e) {}
   if (!_lang) {
-    const nav = (navigator.language || "zh").toLowerCase();
-    _lang = nav.startsWith("zh") ? "zh" : "en";
+    try { _lang = localStorage.getItem(KEY) || localStorage.getItem("imgcropper_lang"); } catch (e) {}
+  }
+  if (!_lang) {
+    // 与御风主页 / qr-art / RaptorQR 保持一致：默认中文
+    _lang = "zh";
   }
 
   window.getLang = function () { return _lang; };

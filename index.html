@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +8,27 @@
   <meta name="keywords" content="图片裁剪,在线裁剪,公众号封面图,公众号配图,小程序分享图,小程序推广图,小红书配图,抖音封面,微博封面,B站封面,YouTube封面,Instagram配图,9:16,3:4,2.35:1,5:4,像素裁剪" />
   <meta name="author" content="img-cropper" />
   <link rel="canonical" href="https://img-cropper-1bm.pages.dev/" />
+  <meta name="theme-color" content="#0a0b0f" />
+
+  <!-- 主题预置：URL 参数优先（跨站接力），其次 localStorage，避免首屏闪烁 -->
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var params = new URLSearchParams(location.search);
+      var qt = params.get("theme");
+      var saved = null;
+      try { saved = localStorage.getItem("yf-theme"); } catch (e) {}
+      var theme = (qt === "light" || qt === "dark") ? qt : saved;
+      root.setAttribute("data-theme", theme === "light" ? "light" : "dark");
+      if (qt === "light" || qt === "dark") {
+        try { localStorage.setItem("yf-theme", qt); } catch (e) {}
+      }
+      var ql = params.get("lang");
+      if (ql === "zh" || ql === "en") {
+        try { localStorage.setItem("yf-lang", ql); } catch (e) {}
+      }
+    })();
+  </script>
 
   <!-- Open Graph / 社交分享 -->
   <meta property="og:type" content="website" />
@@ -41,21 +62,53 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="wrap header-wrap">
-      <div class="header-brand">
-        <h1 class="logo">🖼️ <span data-i18n="meta_title_short">多平台配图裁剪工具</span></h1>
-        <p class="tagline" data-i18n="tagline">公众号 · 小程序 · 小红书 · 抖音 等平台封面/配图，一键按比例或像素裁剪导出</p>
-        <p class="trust-badge" data-i18n="trust_badge">🔒 图片全程本地处理，零上传任何服务器</p>
+  <div class="aurora" aria-hidden="true"></div>
+
+  <!-- 左侧作品导航：内容由 js/app.js 的 SITES 配置生成 -->
+  <aside class="rail" id="rail" aria-label="作品导航">
+    <a class="rail-brand" href="https://yufeng-8x3.pages.dev/" data-base="https://yufeng-8x3.pages.dev/" aria-label="御风 YUFENG">
+      <span class="mark">Y</span>
+      <span class="rail-label" data-i18n="brand">御风 YUFENG</span>
+    </a>
+    <nav class="rail-nav" id="railNav"></nav>
+    <button class="rail-collapse" id="railCollapse" type="button" aria-label="收起侧栏" aria-expanded="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6l-6 6 6 6"></path><path d="M19 6l-6 6 6 6"></path></svg>
+      <span class="rail-label" data-i18n="rail_collapse">收起侧栏</span>
+    </button>
+  </aside>
+  <div class="rail-scrim" id="railScrim" hidden></div>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="topbar-brand">
+        <button class="rail-open" id="railOpen" type="button" aria-label="打开作品导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+        <a class="wordmark" href="https://yufeng-8x3.pages.dev/" data-base="https://yufeng-8x3.pages.dev/" aria-label="御风 YUFENG">
+          <span class="mark">I</span>
+          <span data-i18n="brand">御风 YUFENG</span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <span class="topbar-tool" data-i18n="meta_title_short">多平台配图裁剪工具</span>
       </div>
-      <div class="lang-switch" role="group" aria-label="language">
-        <button type="button" class="lang-btn" data-lang="zh">中文</button>
-        <button type="button" class="lang-btn" data-lang="en">EN</button>
-      </div>
+      <nav class="nav" aria-label="navigation">
+        <button class="lang-toggle" id="langToggle" type="button" aria-label="切换语言">EN</button>
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换主题">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8l1.8-1.8M18 6l1.8-1.8"></path></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"></path></svg>
+        </button>
+      </nav>
     </div>
   </header>
 
   <main class="wrap">
+    <section class="page-head">
+      <div class="crumbs" data-i18n="crumbs">工具 / IMAGE CROPPER</div>
+      <h1 data-i18n="meta_title_short">多平台配图裁剪工具</h1>
+      <p class="tagline" data-i18n="tagline">公众号 · 小程序 · 小红书 · 抖音 等平台封面/配图，一键按比例或像素裁剪导出</p>
+      <p class="trust-badge" data-i18n="trust_badge">🔒 图片全程本地处理，零上传任何服务器</p>
+    </section>
+
     <section class="tool" aria-label="图片裁剪工具">
       <div class="tool-grid">
         <!-- 左侧：规格与导出控制面板 -->

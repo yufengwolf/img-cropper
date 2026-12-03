@@ -61,6 +61,136 @@
   let layerSeq = 0;
   const state = { targetW: null, targetH: null, lockRatio: null, layers: [], selLayer: null, circlePreviousFormat: null };
 
+  // ---------- 跨站作品导航（与 yufeng / qr-art / RaptorQR 同一份清单） ----------
+  const SITES = [
+    { id: "yufeng", zh: "御风主页", en: "Yufeng Home", url: "https://yufeng-8x3.pages.dev/", type: "internal",
+      icon: '<path d="M4 10.5 12 4l8 6.5"></path><path d="M6 9.5V20h12V9.5"></path>' },
+    { id: "img-cropper", zh: "多平台配图裁剪", en: "Image Cropper", url: "https://img-cropper-1bm.pages.dev/", type: "external", current: true,
+      icon: '<rect x="3.5" y="5" width="17" height="14" rx="2"></rect><path d="M8 9h8M8 13h5"></path>' },
+    { id: "qr-art", zh: "艺术二维码生成器", en: "Art QR Generator", url: "https://qr-art.pages.dev/", type: "external",
+      icon: '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM20 14v2M14 20h2M19 19h2v2h-2z"></path>' },
+    { id: "raptorqr", zh: "二维码文件传输", en: "QR File Transfer", url: "https://raptorqr-9ve.pages.dev/", type: "external",
+      icon: '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM20 14v2M14 20h2M19 19h2v2h-2z"></path>' },
+    { id: "astro-blog", zh: "星野笔记", en: "Starry Notes", url: "https://astro-blog-eqt.pages.dev/", type: "external",
+      icon: '<circle cx="12" cy="12" r="7"></circle><path d="M12 2v4M12 18v4M4 12h4M16 12h4M5.5 5.5l2.8 2.8M15.7 15.7l2.8 2.8M18.5 5.5l-2.8 2.8M8.3 15.7l-2.8 2.8"></path>' }
+  ];
+  const RAIL_KEY = "yf-rail-collapsed";
+
+  /** 给跳转链接追加 lang/theme 参数，让目标站继承当前语言与主题。 */
+  function relayUrl(base) {
+    const theme = document.documentElement.getAttribute("data-theme") || "dark";
+    const parts = String(base).split("#");
+    const url = parts[0];
+    const hash = parts.length > 1 ? "#" + parts.slice(1).join("#") : "";
+    const sep = url.indexOf("?") === -1 ? "?" : "&";
+    return url + sep + "lang=" + getLang() + "&theme=" + theme + hash;
+  }
+
+  function syncCollapseLabel() {
+    const btn = $("#railCollapse");
+    if (!btn) return;
+    const collapsed = document.body.classList.contains("rail-collapsed");
+    const label = t(collapsed ? "rail_expand" : "rail_collapse");
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", String(!collapsed));
+    const span = btn.querySelector(".rail-label");
+    if (span) span.textContent = label;
+  }
+
+  function renderRail() {
+    const nav = $("#railNav");
+    if (!nav) return;
+    const lang = getLang();
+    const extIcon = '<span class="rail-ext" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"></path><path d="M8 7h9v9"></path></svg></span>';
+    nav.innerHTML = SITES.map((s) => {
+      const label = escapeHtml(lang === "zh" ? s.zh : s.en);
+      const icon = '<span class="rail-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + s.icon + "</svg></span>";
+      if (s.current) {
+        return '<span class="rail-item is-current" aria-current="page" title="' + label + '">' + icon +
+          '<span class="rail-label">' + label + '</span><span class="rail-dot" aria-hidden="true"></span></span>';
+      }
+      return '<a class="rail-item" href="' + relayUrl(s.url) + '" data-base="' + s.url + '" title="' + label + '">' + icon +
+        '<span class="rail-label">' + label + "</span>" + (s.type === "external" ? extIcon : "") + "</a>";
+    }).join("");
+    const rail = $("#rail");
+    if (rail) rail.setAttribute("aria-label", t("rail_aria"));
+    const railOpen = $("#railOpen");
+    if (railOpen) railOpen.setAttribute("aria-label", t("rail_open"));
+    syncCollapseLabel();
+  }
+
+  function setRailCollapsed(collapsed) {
+    document.body.classList.toggle("rail-collapsed", collapsed);
+    try { localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0"); } catch (e) {}
+    syncCollapseLabel();
+  }
+
+  function openRailDrawer() {
+    document.body.classList.add("rail-open");
+    const scrim = $("#railScrim");
+    if (scrim) scrim.hidden = false;
+  }
+
+  function closeRailDrawer() {
+    document.body.classList.remove("rail-open");
+    const scrim = $("#railScrim");
+    if (scrim) scrim.hidden = true;
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "light" ? "#f6f7fb" : "#0a0b0f");
+    try { localStorage.setItem("yf-theme", theme); } catch (e) {}
+  }
+
+  function bindChrome() {
+    // 主题切换
+    const themeToggle = $("#themeToggle");
+    if (themeToggle) {
+      themeToggle.setAttribute("aria-label", t("theme_aria"));
+      themeToggle.addEventListener("click", () => {
+        applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
+      });
+    }
+    // 侧栏折叠 / 移动端抽屉
+    const railCollapse = $("#railCollapse");
+    if (railCollapse) {
+      railCollapse.addEventListener("click", () => {
+        setRailCollapsed(!document.body.classList.contains("rail-collapsed"));
+      });
+    }
+    const railOpen = $("#railOpen");
+    if (railOpen) railOpen.addEventListener("click", openRailDrawer);
+    const railScrim = $("#railScrim");
+    if (railScrim) railScrim.addEventListener("click", closeRailDrawer);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeRailDrawer(); });
+    const railNav = $("#railNav");
+    if (railNav) railNav.addEventListener("click", (e) => { if (e.target.closest("a.rail-item")) closeRailDrawer(); });
+    // 跨站链接点击前按当前语言/主题重新拼接参数
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[data-base]");
+      if (a) a.href = relayUrl(a.dataset.base);
+    });
+    // 语言切换
+    const langToggle = $("#langToggle");
+    if (langToggle) {
+      langToggle.addEventListener("click", () => {
+        setLang(getLang() === "zh" ? "en" : "zh");
+        applyI18n(true);
+        updateRatioReadout();
+        renderLayerList();
+        renderRail();
+      });
+    }
+    // 侧栏折叠状态（桌面端记忆）
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(RAIL_KEY) === "1"; } catch (e) {}
+    document.body.classList.toggle("rail-collapsed", collapsed);
+    renderRail();
+  }
+
+
   // ---------- 工具 ----------
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function escapeHtml(s) {
@@ -181,15 +311,20 @@
     // 下载按钮（尚未导出时）
     if (!lastBlobUrl) dlLink.textContent = t("dl_text");
 
-    // 语言按钮高亮
-    document.querySelectorAll(".lang-btn").forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-lang") === lang);
-    });
+    // 语言按钮：单键切换（显示目标语言）
+    const langToggle = $("#langToggle");
+    if (langToggle) {
+      langToggle.textContent = lang === "zh" ? "EN" : "中";
+      langToggle.setAttribute("aria-label", t("lang_switch_label"));
+    }
+    const themeToggle = $("#themeToggle");
+    if (themeToggle) themeToggle.setAttribute("aria-label", t("theme_aria"));
 
     // 切换语言时重建下拉（保留当前选择）
     if (rebuild) {
       const curP = platformSel.value, curS = presetSel.value, curF = fmtSel.value;
       buildPlatformSelect(); buildSpecSelect(platformSel.value); buildFormatSelect();
+      buildTemplateSel();
       if (curP) platformSel.value = curP;
       if (curS) presetSel.value = curS;
       if (curF) fmtSel.value = curF;
@@ -344,7 +479,7 @@
 
   // ---------- 上传 ----------
   function loadFile(file) {
-    if (!file || !file.type.startsWith("image/")) { alert("请选择图片文件"); return; }
+    if (!file || !file.type.startsWith("image/")) { alert(t("err_file")); return; }
     const reader = new FileReader();
     reader.onload = (e) => {
       cropImg.src = e.target.result;
@@ -413,7 +548,7 @@
   // ---------- 文字图层模型 ----------
   function defaultLayer() {
     return {
-      id: ++layerSeq, text: "双击编辑文字", xPct: 50, yPct: 50,
+      id: ++layerSeq, text: t("default_text"), xPct: 50, yPct: 50,
       fontPct: 6, color: "#ffffff", bold: true, align: "center",
       opacity: 1, rotation: 0, boxWpct: 0,
       bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: false
@@ -449,17 +584,17 @@
   function renderLayerList() {
     layerList.innerHTML = "";
     if (!state.layers.length) {
-      layerList.innerHTML = '<li class="muted tiny">暂无文字图层，点「+ 添加文字」</li>';
+      layerList.innerHTML = '<li class="muted tiny">' + escapeHtml(t("layer_empty")) + "</li>";
       layerEditor.style.display = "none";
       return;
     }
     state.layers.forEach((l, i) => {
       const li = document.createElement("li");
       li.className = "layer-item" + (l.id === state.selLayer ? " active" : "");
-      const name = (l.text || "未命名").split("\n")[0].slice(0, 12) || "未命名";
+      const name = (l.text || t("layer_untitled")).split("\n")[0].slice(0, 12) || t("layer_untitled");
       const nm = document.createElement("span");
       nm.className = "li-name";
-      nm.innerHTML = escapeHtml(name) + (l.tiled ? " 〔水印〕" : "");
+      nm.innerHTML = escapeHtml(name) + (l.tiled ? escapeHtml(t("layer_watermark")) : "");
       li.appendChild(nm);
       const mk = (t, cls, title, fn) => {
         const b = document.createElement("button");
@@ -468,10 +603,10 @@
         b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(); });
         li.appendChild(b);
       };
-      mk("↑", "", "上移", () => moveLayer(i, -1));
-      mk("↓", "", "下移", () => moveLayer(i, 1));
-      mk("⧉", "", "复制", () => dupLayer(i));
-      mk("✕", "del", "删除", () => delLayer(i));
+      mk("↑", "", t("move_up"), () => moveLayer(i, -1));
+      mk("↓", "", t("move_down"), () => moveLayer(i, 1));
+      mk("⧉", "", t("duplicate"), () => dupLayer(i));
+      mk("✕", "del", t("delete"), () => delLayer(i));
       li.addEventListener("click", () => selectLayer(l.id));
       layerList.appendChild(li);
     });
@@ -531,13 +666,24 @@
 
   // ---------- 模板 ----------
   const BUILTIN_TEMPLATES = {
-    "封面标题+署名": [
-      { text: "在这里输入标题", xPct: 50, yPct: 12, fontPct: 8, color: "#ffffff", bold: true, align: "center", opacity: 1, rotation: 0, boxWpct: 90, bgOn: true, bgColor: "#000000", bgOpacity: 0.45, tiled: false },
-      { text: "@你的署名", xPct: 88, yPct: 92, fontPct: 4, color: "#ffffff", bold: false, align: "right", opacity: 0.92, rotation: 0, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: false }
-    ],
-    "居中水印": [
-      { text: "仅供预览 · 请勿转载", xPct: 50, yPct: 50, fontPct: 5, color: "#ffffff", bold: false, align: "center", opacity: 0.18, rotation: -30, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: true }
-    ]
+    zh: {
+      "封面标题+署名": [
+        { text: "在这里输入标题", xPct: 50, yPct: 12, fontPct: 8, color: "#ffffff", bold: true, align: "center", opacity: 1, rotation: 0, boxWpct: 90, bgOn: true, bgColor: "#000000", bgOpacity: 0.45, tiled: false },
+        { text: "@你的署名", xPct: 88, yPct: 92, fontPct: 4, color: "#ffffff", bold: false, align: "right", opacity: 0.92, rotation: 0, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: false }
+      ],
+      "居中水印": [
+        { text: "仅供预览 · 请勿转载", xPct: 50, yPct: 50, fontPct: 5, color: "#ffffff", bold: false, align: "center", opacity: 0.18, rotation: -30, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: true }
+      ]
+    },
+    en: {
+      "Cover title + credit": [
+        { text: "Your title here", xPct: 50, yPct: 12, fontPct: 8, color: "#ffffff", bold: true, align: "center", opacity: 1, rotation: 0, boxWpct: 90, bgOn: true, bgColor: "#000000", bgOpacity: 0.45, tiled: false },
+        { text: "@yourname", xPct: 88, yPct: 92, fontPct: 4, color: "#ffffff", bold: false, align: "right", opacity: 0.92, rotation: 0, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: false }
+      ],
+      "Centered watermark": [
+        { text: "Preview only · Do not redistribute", xPct: 50, yPct: 50, fontPct: 5, color: "#ffffff", bold: false, align: "center", opacity: 0.18, rotation: -30, boxWpct: 0, bgOn: false, bgColor: "#000000", bgOpacity: 0.5, tiled: true }
+      ]
+    }
   };
   const TPL_KEY = "imgcropper_templates";
   function loadTemplates() {
@@ -545,7 +691,8 @@
   }
   function buildTemplateSel() {
     templateSel.innerHTML = `<option value="">${t("tpl_placeholder")}</option>`;
-    Object.keys(BUILTIN_TEMPLATES).forEach((k) => {
+    const builtins = BUILTIN_TEMPLATES[getLang()] || BUILTIN_TEMPLATES.zh;
+    Object.keys(builtins).forEach((k) => {
       const o = document.createElement("option"); o.value = k; o.textContent = t("tpl_builtin") + k; templateSel.appendChild(o);
     });
     const saved = loadTemplates();
@@ -555,15 +702,16 @@
   }
   function applyTemplate(name) {
     if (!name) return;
-    const tpl = BUILTIN_TEMPLATES[name] || loadTemplates()[name];
+    const builtins = BUILTIN_TEMPLATES[getLang()] || BUILTIN_TEMPLATES.zh;
+    const tpl = builtins[name] || loadTemplates()[name];
     if (!tpl) return;
     state.layers = tpl.map((o) => ({ ...o, id: ++layerSeq }));
     selectLayer(state.layers[0] ? state.layers[0].id : null);
     renderTextPreview();
   }
   function saveTemplate() {
-    if (!state.layers.length) { alert("先添加文字图层再保存"); return; }
-    const name = prompt("模板名称：", "我的模板");
+    if (!state.layers.length) { alert(t("err_no_layer")); return; }
+    const name = prompt(t("tpl_prompt"), t("tpl_default"));
     if (!name) return;
     const all = loadTemplates();
     all[name] = state.layers.map(({ id, ...rest }) => rest);
@@ -749,7 +897,7 @@
   }
 
   function computeEstimate() {
-    if (!cropper) { sizeEst.textContent = "上传图片后显示"; return; }
+    if (!cropper) { sizeEst.textContent = t("size_need_upload"); return; }
     const canvas = cropper.getCroppedCanvas(currentOpts());
     if (!canvas) { sizeEst.textContent = "—"; return; }
     const composed = applyCircleMask(composeText(canvas, state.layers));
@@ -772,16 +920,16 @@
 
   // ---------- 导出（结果即所见：直接下载，底部按钮展示实际尺寸并可再次下载） ----------
   function doExport() {
-    if (!cropper) { alert("请先上传图片"); return; }
+    if (!cropper) { alert(t("err_no_image")); return; }
     const opts = currentOpts();
     const canvas = cropper.getCroppedCanvas(opts);
-    if (!canvas) { alert("裁剪失败，请重试"); return; }
+    if (!canvas) { alert(t("err_crop")); return; }
     const composed = applyCircleMask(composeText(canvas, state.layers));
     const fmt = fmtSel.value;
     const q = fmt === "image/png" ? undefined : parseFloat(quality.value);
     const ext = fmt === "image/png" ? "png" : fmt === "image/jpeg" ? "jpg" : "webp";
     composed.toBlob((blob) => {
-      if (!blob) { alert("导出失败，浏览器可能不支持该格式"); return; }
+      if (!blob) { alert(t("err_export")); return; }
       if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
       lastBlobUrl = URL.createObjectURL(blob);
       dlLink.href = lastBlobUrl;
@@ -880,16 +1028,9 @@
     updateRatioReadout();
     renderLayerList();
 
-    // 多语言：初始渲染当前语言文案/元信息/速查表；绑定切换按钮
+    // 多语言：初始渲染当前语言文案/元信息/速查表；主题 / 侧栏 / 语言切换
     applyI18n(false);
-    document.querySelectorAll(".lang-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        if (b.classList.contains("active")) return;
-        setLang(b.getAttribute("data-lang"));
-        applyI18n(true);
-        updateRatioReadout();
-      });
-    });
+    bindChrome();
   }
 
   document.addEventListener("DOMContentLoaded", bind);
