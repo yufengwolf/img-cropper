@@ -135,10 +135,6 @@ const I18N = {
 
   brand: { zh: "御风 YUFENG", en: "YUFENG" },
   crumbs: { zh: "工具 / IMAGE CROPPER", en: "TOOL / IMAGE CROPPER" },
-  rail_aria: { zh: "作品导航", en: "Projects navigation" },
-  rail_collapse: { zh: "收起侧栏", en: "Collapse sidebar" },
-  rail_expand: { zh: "展开侧栏", en: "Expand sidebar" },
-  rail_open: { zh: "打开作品导航", en: "Open projects navigation" },
   theme_aria: { zh: "切换主题", en: "Toggle theme" },
 
   layer_untitled: { zh: "未命名", en: "Untitled" },
