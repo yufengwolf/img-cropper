@@ -153,6 +153,10 @@ const I18N = {
   tpl_prompt: { zh: "模板名称：", en: "Template name: " },
   tpl_default: { zh: "我的模板", en: "My template" },
 
+  back_home: { zh: "← 全部工具", en: "← All tools" },
+  cross_h2: { zh: "其他平台也要配图？", en: "Need images for other platforms?" },
+  cross_sub: { zh: "同系列裁剪工具，选平台直接进入，图片同样本地处理、零上传。", en: "Sibling croppers — pick a platform and go. Same local processing, zero upload." },
+
   lang_switch_label: { zh: "语言", en: "Language" }
 };
 

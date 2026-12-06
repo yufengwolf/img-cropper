@@ -198,6 +198,23 @@
     });
   }
 
+  // 交叉导流：列出其余人群页，当前页自动排除；链接带 lang/theme 接力
+  function renderCrossLinks() {
+    const box = $("#crossLinks");
+    if (!box || !window.ALL_PAGES) return;
+    const cur = (PC && PC.id) || "all";
+    const lang = getLang();
+    const theme = document.documentElement.getAttribute("data-theme") || "dark";
+    let html = `<h2>${escapeHtml(t("cross_h2"))}</h2><p class="muted">${escapeHtml(t("cross_sub"))}</p><div class="cross-grid">`;
+    window.ALL_PAGES.forEach((p) => {
+      if (p.id === cur) return;
+      const label = escapeHtml(lang === "zh" ? p.zh : p.en);
+      html += `<a class="cross-item" href="${p.id}.html?lang=${lang}&theme=${theme}">${label}<span class="cross-arrow">→</span></a>`;
+    });
+    html += "</div>";
+    box.innerHTML = html;
+  }
+
   function setMeta(attr, key, val) {
     const m = document.head.querySelector(`meta[${attr}="${key}"]`);
     if (m) m.setAttribute("content", val);
@@ -227,8 +244,9 @@
     setMeta("property", "og:description", t("meta_desc"));
     setMeta("property", "og:locale", lang === "zh" ? "zh_CN" : "en_US");
 
-    // 速查表
+    // 速查表 + 交叉导流
     renderSpecTable();
+    renderCrossLinks();
 
     // 下载按钮（尚未导出时）
     if (!lastBlobUrl) dlLink.textContent = t("dl_text");
@@ -241,6 +259,9 @@
     }
     const themeToggle = $("#themeToggle");
     if (themeToggle) themeToggle.setAttribute("aria-label", t("theme_aria"));
+    // 返回导航页按钮：带 lang/theme 接力，语言/主题切换后同步更新
+    const backHome = $("#backHome");
+    if (backHome) backHome.setAttribute("href", `index.html?lang=${lang}&theme=${document.documentElement.getAttribute("data-theme") || "dark"}`);
 
     // 切换语言时重建下拉（保留当前选择）
     if (rebuild) {

@@ -192,4 +192,14 @@
   var cfg = PAGES[id] || PAGES.all;
   window.PAGE_CONFIG = cfg;
   window.PAGE_CONFIG.__known = true;
+
+  // 全部人群页元信息（垂直页之间交叉导流用；当前页由 app.js 自动排除）
+  window.ALL_PAGES = [
+    { id: "wechat", zh: "公众号 / 小程序", en: "WeChat & Mini Program" },
+    { id: "xhs",    zh: "小红书",          en: "Xiaohongshu" },
+    { id: "douyin", zh: "抖音 / 视频号",   en: "Douyin / Video Account" },
+    { id: "bili",   zh: "B站 / 微博",      en: "Bilibili / Weibo" },
+    { id: "global", zh: "海外社媒",        en: "Global social" },
+    { id: "all",    zh: "全部平台",        en: "All platforms" }
+  ];
 })();
