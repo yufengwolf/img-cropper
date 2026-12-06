@@ -409,3 +409,21 @@ textarea {
   .spec-table { display: block; overflow-x: auto; }
   .field-row { flex-direction: column; gap: 0; }
 }
+
+/* ---------- 人群导航首页 ---------- */
+.audience-grid { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.audience-card {
+  display: flex; flex-direction: column; gap: 10px; text-decoration: none;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px;
+  padding: 22px; color: var(--text); transition: transform .18s, border-color .18s, box-shadow .18s;
+  position: relative; z-index: 1;
+}
+.audience-card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,.14); }
+.audience-card .ac-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: rgba(124,156,255,.14); }
+.audience-card h3 { margin: 0; font-size: 17px; font-family: var(--font-display); }
+.audience-card .ac-en { font-size: 11px; color: var(--text-soft); letter-spacing: .04em; text-transform: uppercase; }
+.audience-card p { margin: 0; font-size: 13px; color: var(--text-soft); line-height: 1.6; flex: 1; }
+.audience-card .ac-cta { font-size: 13px; font-weight: 600; color: var(--accent); }
+.audience-card .ac-tag { position: absolute; top: 16px; right: 16px; font-size: 10px; padding: 3px 8px; border-radius: 999px; background: rgba(124,156,255,.16); color: var(--accent); letter-spacing: .04em; }
+@media (max-width: 980px) { .audience-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .audience-grid { grid-template-columns: 1fr; } }

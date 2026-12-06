@@ -60,6 +60,11 @@
   let refreshTimer = null;
   let layerSeq = 0;
   const state = { targetW: null, targetH: null, lockRatio: null, layers: [], selLayer: null, circlePreviousFormat: null };
+  // 人群页配置（只显示该人群的平台/规格；all 页为 null → 保持全平台）
+  const PC = window.PAGE_CONFIG || {};
+  const pageKeys = (PC.platforms && PC.platforms.length) ? PC.platforms : null;
+  const singlePlatform = !!(pageKeys && pageKeys.length === 1);
+  function isCustomMode() { return platformSel.value === "custom" || presetSel.value === "custom"; }
 
   // 左侧作品导航由 yufeng 的 rail.css / rail.js 远程提供（单一来源）
 
@@ -129,20 +134,27 @@
   // ---------- 构建下拉 ----------
   function buildPlatformSelect() {
     platformSel.innerHTML = "";
-    PLATFORM_ORDER.forEach((k) => {
+    const keys = pageKeys || PLATFORM_ORDER;
+    keys.forEach((k) => {
       const o = document.createElement("option");
       o.value = k; o.textContent = tName(PRESETS[k].label);
       platformSel.appendChild(o);
     });
-    const oc = document.createElement("option");
-    oc.value = "custom";
-    oc.textContent = t("custom_opt");
-    platformSel.appendChild(oc);
+    // 单人群页：不显示「自定义」平台项（自定义尺寸仍可在规格下拉末尾选），避免人群页出现无关入口
+    if (!singlePlatform) {
+      const oc = document.createElement("option");
+      oc.value = "custom";
+      oc.textContent = t("custom_opt");
+      platformSel.appendChild(oc);
+    }
+    // 单平台人群页隐藏整个平台选择区（只留规格下拉）
+    const platField = $("#platformField");
+    if (platField) platField.style.display = singlePlatform ? "none" : "";
   }
 
   function buildSpecSelect(platformKey) {
     presetSel.innerHTML = "";
-    const items = platformKey === "custom" ? [] : PRESETS[platformKey].items;
+    const items = platformKey === "custom" ? [] : (PRESETS[platformKey] ? PRESETS[platformKey].items : []);
     items.forEach((it) => {
       const o = document.createElement("option");
       o.value = it.id;
@@ -150,6 +162,13 @@
       o.textContent = nm.includes(":") ? nm : `${nm} ${cleanRatio(it.w, it.h)}`;
       presetSel.appendChild(o);
     });
+    // 单平台人群页：在规格下拉末尾补「自定义尺寸」，保留自由裁剪能力
+    if (singlePlatform) {
+      const oc = document.createElement("option");
+      oc.value = "custom";
+      oc.textContent = t("custom_opt");
+      presetSel.appendChild(oc);
+    }
   }
 
   function buildFormatSelect() {
@@ -166,7 +185,8 @@
     const tb = document.getElementById("specBody");
     if (!tb) return;
     tb.innerHTML = "";
-    SPEC_ROWS.forEach(([pk, iid]) => {
+    const rows = (PC.specRows && PC.specRows.length) ? PC.specRows : SPEC_ROWS;
+    rows.forEach(([pk, iid]) => {
       const p = PRESETS[pk], it = PRESET_MAP[iid];
       if (!p || !it) return;
       const tr = document.createElement("tr");
@@ -276,7 +296,20 @@
 
   function onPresetChange() {
     const it = PRESET_MAP[presetSel.value];
-    if (!it) return;
+    if (!it) {
+      // 规格下拉里的「自定义尺寸」选项（单平台人群页）
+      if (presetSel.value === "custom") {
+        applyPresetShape(null);
+        customHint.style.display = "block";
+        ratioLock.checked = false;
+        state.lockRatio = null;
+        inW.value = ""; inH.value = "";
+        state.targetW = state.targetH = null;
+        setRatio(NaN);
+        updateRatioReadout();
+      }
+      return;
+    }
     applyPresetShape(it);
     inW.value = it.w;
     inH.value = it.h;
@@ -306,7 +339,7 @@
       state.targetH = h > 0 ? h : null;
     }
     // 自定义模式下，手动输入即按输入比例锁定（满足“手动输入改变比例”）
-    if (platformSel.value === "custom" && state.targetW && state.targetH) {
+    if (isCustomMode() && state.targetW && state.targetH) {
       ratioLock.checked = true;
       state.lockRatio = state.targetW / state.targetH;
       setRatio(state.lockRatio);
@@ -363,7 +396,7 @@
       state.lockRatio = 1;
       ratioLock.checked = true;
       setRatio(1);
-    } else if (platformSel.value === "custom") {
+    } else if (isCustomMode()) {
       ratioLock.checked = false;
       state.lockRatio = null;
       setRatio(NaN);

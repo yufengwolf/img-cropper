@@ -181,6 +181,13 @@ const I18N = {
     try { localStorage.setItem(KEY, l); } catch (e) {}
   };
   window.t = function (k) {
+    // 页面级文案覆盖（人群专属页）；无覆盖则回退全局词典
+    const pc = window.PAGE_CONFIG;
+    if (pc && pc.copy && pc.copy[k]) {
+      const over = pc.copy[k];
+      if (over[_lang]) return over[_lang];
+      if (over.zh) return over.zh;
+    }
     const d = I18N[k];
     if (!d) return k;
     return d[_lang] || d.zh || k;
