@@ -31,7 +31,7 @@ const I18N = {
     en: "Online Image Cropper"
   },
 
-  panel_preset: { zh: "① 选择平台与规格", en: "① Platform & size" },
+  panel_preset: { zh: "① 选择配图规格", en: "① Choose a size" },
   platform_label: { zh: "平台", en: "Platform" },
   preset_label: { zh: "规格（决定裁剪比例）", en: "Size (sets crop ratio)" },
   custom_opt: { zh: "自定义（兜底 / 自由裁剪）", en: "Custom (free crop)" },

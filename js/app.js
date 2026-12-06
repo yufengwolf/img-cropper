@@ -63,8 +63,8 @@
   // 人群页配置（只显示该人群的平台/规格；all 页为 null → 保持全平台）
   const PC = window.PAGE_CONFIG || {};
   const pageKeys = (PC.platforms && PC.platforms.length) ? PC.platforms : null;
-  const singlePlatform = !!(pageKeys && pageKeys.length === 1);
-  function isCustomMode() { return platformSel.value === "custom" || presetSel.value === "custom"; }
+  // 人群页一律不显示平台选择：规格下拉扁平列出该人群全部规格（多平台带平台名前缀）
+  function isCustomMode() { return presetSel.value === "custom"; }
 
   // 左侧作品导航由 yufeng 的 rail.css / rail.js 远程提供（单一来源）
 
@@ -132,7 +132,11 @@
   }
 
   // ---------- 构建下拉 ----------
+  // 平台选择区在所有页面隐藏：人群页已限定平台范围，规格下拉扁平列出全部规格
   function buildPlatformSelect() {
+    const platField = $("#platformField");
+    if (platField) { platField.style.display = "none"; platField.setAttribute("hidden", ""); }
+    // 保留一个内部默认平台值，供 onPlatformChange 取用；不对用户可见
     platformSel.innerHTML = "";
     const keys = pageKeys || PLATFORM_ORDER;
     keys.forEach((k) => {
@@ -140,35 +144,30 @@
       o.value = k; o.textContent = tName(PRESETS[k].label);
       platformSel.appendChild(o);
     });
-    // 单人群页：不显示「自定义」平台项（自定义尺寸仍可在规格下拉末尾选），避免人群页出现无关入口
-    if (!singlePlatform) {
-      const oc = document.createElement("option");
-      oc.value = "custom";
-      oc.textContent = t("custom_opt");
-      platformSel.appendChild(oc);
-    }
-    // 单平台人群页隐藏整个平台选择区（只留规格下拉）
-    const platField = $("#platformField");
-    if (platField) platField.style.display = singlePlatform ? "none" : "";
   }
 
+  // 规格下拉：扁平列出人群范围内所有平台的规格；多平台时选项带「平台名 ·」前缀
   function buildSpecSelect(platformKey) {
     presetSel.innerHTML = "";
-    const items = platformKey === "custom" ? [] : (PRESETS[platformKey] ? PRESETS[platformKey].items : []);
-    items.forEach((it) => {
-      const o = document.createElement("option");
-      o.value = it.id;
-      const nm = tName(it.name);
-      o.textContent = nm.includes(":") ? nm : `${nm} ${cleanRatio(it.w, it.h)}`;
-      presetSel.appendChild(o);
+    const keys = pageKeys || (platformKey && platformKey !== "custom" ? [platformKey] : PLATFORM_ORDER);
+    const multi = keys.length > 1;
+    keys.forEach((k) => {
+      const p = PRESETS[k];
+      if (!p) return;
+      p.items.forEach((it) => {
+        const o = document.createElement("option");
+        o.value = it.id;
+        const nm = tName(it.name);
+        const base = nm.includes(":") ? nm : `${nm} ${cleanRatio(it.w, it.h)}`;
+        o.textContent = multi ? `${tName(p.label)} · ${base}` : base;
+        presetSel.appendChild(o);
+      });
     });
-    // 单平台人群页：在规格下拉末尾补「自定义尺寸」，保留自由裁剪能力
-    if (singlePlatform) {
-      const oc = document.createElement("option");
-      oc.value = "custom";
-      oc.textContent = t("custom_opt");
-      presetSel.appendChild(oc);
-    }
+    // 自定义尺寸兜底（任意尺寸）
+    const oc = document.createElement("option");
+    oc.value = "custom";
+    oc.textContent = t("custom_opt");
+    presetSel.appendChild(oc);
   }
 
   function buildFormatSelect() {
