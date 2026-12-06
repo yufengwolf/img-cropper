@@ -11,8 +11,8 @@ const I18N = {
     en: "Free Online Image Cropper — Covers for WeChat, YouTube, Instagram & more"
   },
   meta_desc: {
-    zh: "免费在线图片裁剪工具，覆盖微信、微信小程序、小红书、抖音/视频号、微博、哔哩哔哩等平台。内置封面图、分享图、推广图、竖屏/横屏配图预设尺寸，支持按比例或自定义像素裁剪，导出 PNG / JPEG / WebP。图片全程在本地浏览器处理，不上传服务器，安全隐私。",
-    en: "Free online image cropper for WeChat, Xiaohongshu, Douyin, YouTube, Instagram, Facebook and more. Pick a preset size, crop by ratio or exact pixels, export PNG/JPEG/WebP. Everything runs in your browser — nothing is uploaded."
+    zh: "免费在线图片裁剪工具，覆盖微信、微信小程序、小红书、抖音/视频号、微博、哔哩哔哩等平台。内置封面图、分享图、推广图预设尺寸，支持按比例或自定义像素裁剪、多图批量处理并打包 ZIP 下载，导出 PNG / JPEG / WebP。图片全程在本地浏览器处理，不上传服务器，安全隐私。",
+    en: "Free online image cropper for WeChat, Xiaohongshu, Douyin, YouTube, Instagram, Facebook and more. Pick a preset size, crop by ratio or exact pixels, batch-process multiple images into a ZIP, export PNG/JPEG/WebP. Everything runs in your browser — nothing is uploaded."
   },
   tagline: {
     zh: "公众号 · 小程序 · 小红书 · 抖音 等平台封面/配图，一键按比例或像素裁剪导出",
@@ -85,9 +85,9 @@ const I18N = {
   tiled_label: { zh: "平铺水印", en: "Tiled watermark" },
   layer_empty: { zh: "暂无文字图层，点「+ 添加文字」", en: "No text layer yet — click “+ Add text”" },
 
-  reupload: { zh: "↺ 重新上传图片", en: "↺ Re-upload" },
-  drop_title: { zh: "点击或拖拽图片到此处上传", en: "Click or drop an image here" },
-  drop_sub: { zh: "支持 JPG / PNG / WebP / GIF 等常见格式", en: "JPG / PNG / WebP / GIF supported" },
+  reupload: { zh: "↺ 重新上传 / 添加图片", en: "↺ Re-upload / add images" },
+  drop_title: { zh: "点击或拖拽图片到此处上传（可多选批量处理）", en: "Click or drop images here (multiple supported for batch)" },
+  drop_sub: { zh: "支持 JPG / PNG / WebP / GIF 等常见格式，按住 Ctrl / Shift 可多选", en: "JPG / PNG / WebP / GIF supported — hold Ctrl / Shift to select multiple" },
   cell_cap_crop: { zh: "图片处理", en: "Image" },
   crop_tip: { zh: "拖动图片移动 · 双指缩放 · 拉四角调整裁剪框", en: "Drag to move · pinch to zoom · drag corners to resize" },
   cell_cap_text: { zh: "文字预览（可直接拖拽文字框定位）", en: "Text preview (drag to position)" },
@@ -116,10 +116,10 @@ const I18N = {
     zh: "支持 PNG（无损/透明）、JPEG、WebP，并实时预估导出文件大小，清晰与体积一目了然。",
     en: "PNG (lossless/transparent), JPEG, WebP, with a live file-size estimate."
   },
-  f5_t: { zh: "📱 持续扩展", en: "📱 Easily extended" },
+  f5_t: { zh: "🗂 批量处理，一次出图", en: "🗂 Batch export" },
   f5_p: {
-    zh: "平台与规格以数据表维护，新增平台或尺寸只需改一处，后续可持续扩展。",
-    en: "Platforms and sizes live in a data table — add a new one in a single place."
+    zh: "一次上传多张图片，统一裁剪规格、文字水印与输出尺寸，打包 ZIP 一键下载。批量制作同系列配图，省去重复操作。",
+    en: "Upload multiple images at once, apply the same crop, text overlay and output size, then download them all as a ZIP."
   },
   f6_t: { zh: "⚡ 纯静态，秒开", en: "⚡ Static & instant" },
   f6_p: {
@@ -156,6 +156,19 @@ const I18N = {
   back_home: { zh: "← 全部工具", en: "← All tools" },
   cross_h2: { zh: "其他平台也要配图？", en: "Need images for other platforms?" },
   cross_sub: { zh: "同系列裁剪工具，选平台直接进入，图片同样本地处理、零上传。", en: "Sibling croppers — pick a platform and go. Same local processing, zero upload." },
+
+  // 批量处理
+  batch_label: { zh: "批量队列", en: "Batch queue" },
+  batch_tip: { zh: "点击缩略图切换编辑；当前裁剪框按比例套用到所有图片，文字图层共用。", en: "Click a thumbnail to edit. The current crop box applies proportionally to all images; text layers are shared." },
+  batch_clear: { zh: "清空", en: "Clear" },
+  batch_remove: { zh: "移除", en: "Remove" },
+  batch_editing: { zh: "编辑中", en: "Editing" },
+  batch_export: { zh: "📦 批量导出 ZIP", en: "📦 Export ZIP" },
+  batch_count: { zh: "共 %s 张", en: "%s images" },
+  batch_processing: { zh: "正在处理 %s/%s…", en: "Processing %s/%s…" },
+  batch_empty: { zh: "请先上传图片", en: "Please upload images first" },
+  batch_done: { zh: "已打包 %s 张图片，下载已开始", en: "%s images packed — download started" },
+  err_batch_fail: { zh: "批量导出失败，请重试", en: "Batch export failed, please try again" },
 
   lang_switch_label: { zh: "语言", en: "Language" }
 };

@@ -29,6 +29,10 @@
   const exportBtn   = $("#exportBtn");
   const dlLink      = $("#dlLink");
   const emptyHint   = $("#emptyHint");
+  // 批量处理
+  const batchBar    = $("#batchBar");
+  const batchExportBtn = $("#batchExportBtn");
+  const batchCountEl  = $("#batchCount");
   // 文字图层
   const textPreview = $("#textPreview");
   const tpImg       = $("#tpImg");
@@ -60,6 +64,11 @@
   let refreshTimer = null;
   let layerSeq = 0;
   const state = { targetW: null, targetH: null, lockRatio: null, layers: [], selLayer: null, circlePreviousFormat: null };
+  // 批量队列：{ id, name, src, crop }；crop 为归一化坐标 {x,y,w,h}（相对自然尺寸）
+  // 归一化是「同规格」的关键：第一张调好的裁剪框按比例套到所有图，不会因尺寸不同而错位
+  const batch = [];
+  let batchIndex = -1;
+  let batchSeq = 0;
   // 人群页配置（只显示该人群的平台/规格；all 页为 null → 保持全平台）
   const PC = window.PAGE_CONFIG || {};
   const pageKeys = (PC.platforms && PC.platforms.length) ? PC.platforms : null;
@@ -244,9 +253,10 @@
     setMeta("property", "og:description", t("meta_desc"));
     setMeta("property", "og:locale", lang === "zh" ? "zh_CN" : "en_US");
 
-    // 速查表 + 交叉导流
+    // 速查表 + 交叉导流 + 批量队列（文案随语言刷新）
     renderSpecTable();
     renderCrossLinks();
+    renderBatchBar();
 
     // 下载按钮（尚未导出时）
     if (!lastBlobUrl) dlLink.textContent = t("dl_text");
@@ -433,72 +443,192 @@
     updateRatioReadout();
   }
 
-  // ---------- 上传 ----------
-  function loadFile(file) {
-    if (!file || !file.type.startsWith("image/")) { alert(t("err_file")); return; }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      cropImg.src = e.target.result;
-      dropZone.style.display = "none";
-      reUpload.style.display = "inline-block";
-      cropStage.style.display = "block";
-      emptyHint.style.display = "none";
-      state.layers = [];          // 换图重置文字图层（模板可重新套用）
-      state.selLayer = null;
-      renderLayerList();
-      if (tpEmpty) tpEmpty.style.display = "";  // 右半预览区恢复空态提示
-      if (tpImg) { tpImg.removeAttribute("src"); tpImg.style.width = ""; tpImg.style.height = ""; }
-      tpOverlay.innerHTML = "";
-      // 窄屏：上传成功后自动收起①②③，裁剪区立即可见（③ 收起后仍保留"添加文字/套模板"操作条）
-      setPanelCollapsed($("#panelPreset"), true);
-      setPanelCollapsed($("#panelExport"), true);
-      setPanelCollapsed($("#textPanel"), true);
-      if (cropper) cropper.destroy();
-      cropper = new Cropper(cropImg, {
-        viewMode: 1, autoCropArea: 0.85, background: true,
-        responsive: true, checkOrientation: true,
-        // 手机上没有鼠标滚轮：默认 crop 模式下拖拽是"重画选区"，会让人觉得图动不了。
-        // 窄屏改为 move 模式——拖图片即移动，裁剪框靠四角手柄调整，双指缩放图片。
-        dragMode: isNarrow() ? "move" : "crop",
-        toggleDragModeOnDblclick: false,
-        zoomOnTouch: true, zoomOnWheel: true,
-        ready() { applyCurrentToCropper(); scheduleRefresh(); },
-        crop() { updateRatioReadout(); scheduleRefresh(); }
-      });
-      // 并排布局下，裁剪区宽度会随文字预览显隐/断点切换而变化；
-      // cropper 的 responsive 只监听 window resize，此处用 ResizeObserver 兜底触发重排，保证两栏对齐
-      if (window.ResizeObserver) {
-        if (cropObserver) cropObserver.disconnect();
-        let lastW = 0, lastH = 0;
-        cropObserver = new ResizeObserver(() => {
-          const w = cropStage.clientWidth, h = cropStage.clientHeight;
-          if (w && h && (w !== lastW || h !== lastH)) {
-            lastW = w; lastH = h;
-            clearTimeout(cropObserver._t);
-            cropObserver._t = setTimeout(() => {
-              if (cropper) window.dispatchEvent(new Event("resize"));
-            }, 80);
-          }
-        });
-        cropObserver.observe(cropStage);
-      }
-      // 窄屏：上传后把裁剪区滚到视口上方（留一点边距），裁剪区 + 预览区一次性进入视野
-      if (isNarrow()) {
-        setTimeout(() => {
-          if (!cropStage || cropStage.style.display === "none") return;
-          const top = window.scrollY + cropStage.getBoundingClientRect().top - 56;
-          window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-        }, 120);
-      }
+  // ---------- 上传（支持多图批量） ----------
+  function normalizedRatio() {
+    const r = state.lockRatio;
+    return (r && isFinite(r) && r > 0) ? r : 1;
+  }
+  // 未定制图片的默认归一化裁剪框：居中、满足目标比例、约占画面 85%（与 Cropper autoCropArea 观感一致）
+  function defaultCrop(ratio) {
+    const max = 0.85;
+    let w, h;
+    if (ratio >= 1) { w = max; h = w / ratio; if (h > max) { h = max; w = h * ratio; } }
+    else { h = max; w = h * ratio; if (w > max) { w = max; h = w / ratio; } }
+    return { x: (1 - w) / 2, y: (1 - h) / 2, w: w, h: h };
+  }
+
+  function loadFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && f.type.startsWith("image/"));
+    if (!files.length) { alert(t("err_file")); return; }
+    Promise.all(files.map((f) => new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve({ name: f.name || "image", src: e.target.result });
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(f);
+    }))).then((loaded) => {
+      const items = loaded.filter(Boolean);
+      if (!items.length) { alert(t("err_file")); return; }
+      const fresh = batch.length === 0;
+      if (!fresh) saveCurrentCrop();
+      // 同规格：后加入的图沿用第一张已调好的裁剪框（归一化），保证整套图取景一致
+      const template = batch.length ? (batch[0].crop || defaultCrop(normalizedRatio())) : null;
+      items.forEach((it) => batch.push({
+        id: ++batchSeq, name: it.name, src: it.src, crop: template ? { ...template } : null
+      }));
+      if (fresh) {
+        state.layers = []; state.selLayer = null;
+        renderLayerList();
+        if (tpEmpty) tpEmpty.style.display = "";
+        if (tpImg) { tpImg.removeAttribute("src"); tpImg.style.width = ""; tpImg.style.height = ""; }
+        tpOverlay.innerHTML = "";
+        batchIndex = 0;
+      } else if (batchIndex < 0) batchIndex = 0;
+      renderBatchBar();
+      showBatchItem(batchIndex);
+    });
+  }
+  function loadFile(file) { loadFiles([file]); }
+
+  // 把当前 Cropper 裁剪框存成归一化坐标（相对图片自然尺寸）
+  function saveCurrentCrop() {
+    if (!cropper || batchIndex < 0 || !batch[batchIndex]) return;
+    const d = cropper.getData();
+    const nw = cropImg.naturalWidth, nh = cropImg.naturalHeight;
+    if (!nw || !nh || !d || !d.width || !d.height) return;
+    batch[batchIndex].crop = {
+      x: d.x / nw, y: d.y / nh, w: d.width / nw, h: d.height / nh
     };
-    reader.readAsDataURL(file);
+  }
+
+  // 切换队列中的主图；批量模式下文字图层共用，不随切图清空
+  function showBatchItem(i) {
+    if (i < 0 || i >= batch.length) return;
+    saveCurrentCrop();
+    batchIndex = i;
+    const item = batch[i];
+    cropImg.src = item.src;
+    dropZone.style.display = "none";
+    reUpload.style.display = "inline-block";
+    cropStage.style.display = "block";
+    emptyHint.style.display = "none";
+    renderLayerList();
+    if (tpEmpty) tpEmpty.style.display = "";
+    if (tpImg) { tpImg.removeAttribute("src"); tpImg.style.width = ""; tpImg.style.height = ""; }
+    tpOverlay.innerHTML = "";
+    // 窄屏：上传成功后自动收起①②③，裁剪区立即可见
+    setPanelCollapsed($("#panelPreset"), true);
+    setPanelCollapsed($("#panelExport"), true);
+    setPanelCollapsed($("#textPanel"), true);
+    if (cropper) cropper.destroy();
+    cropper = new Cropper(cropImg, {
+      viewMode: 1, autoCropArea: 0.85, background: true,
+      responsive: true, checkOrientation: true,
+      dragMode: isNarrow() ? "move" : "crop",
+      toggleDragModeOnDblclick: false,
+      zoomOnTouch: true, zoomOnWheel: true,
+      ready() {
+        const nw = cropImg.naturalWidth, nh = cropImg.naturalHeight;
+        if (item.crop && nw && nh) {
+          cropper.setData({
+            x: item.crop.x * nw, y: item.crop.y * nh,
+            width: item.crop.w * nw, height: item.crop.h * nh
+          });
+        } else {
+          applyCurrentToCropper();
+        }
+        // 首张图定下取景后，同步给所有尚未定制的图（同规格）
+        saveCurrentCrop();
+        const tpl = batch[batchIndex] && batch[batchIndex].crop;
+        if (tpl) batch.forEach((b) => { if (!b.crop) b.crop = { ...tpl }; });
+        scheduleRefresh();
+      },
+      crop() { updateRatioReadout(); scheduleRefresh(); }
+    });
+    if (window.ResizeObserver) {
+      if (cropObserver) cropObserver.disconnect();
+      let lastW = 0, lastH = 0;
+      cropObserver = new ResizeObserver(() => {
+        const w = cropStage.clientWidth, h = cropStage.clientHeight;
+        if (w && h && (w !== lastW || h !== lastH)) {
+          lastW = w; lastH = h;
+          clearTimeout(cropObserver._t);
+          cropObserver._t = setTimeout(() => { if (cropper) window.dispatchEvent(new Event("resize")); }, 80);
+        }
+      });
+      cropObserver.observe(cropStage);
+    }
+    if (isNarrow()) {
+      setTimeout(() => {
+        if (!cropStage || cropStage.style.display === "none") return;
+        const top = window.scrollY + cropStage.getBoundingClientRect().top - 56;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      }, 120);
+    }
+  }
+
+  function renderBatchBar() {
+    if (!batchBar) return;
+    if (batch.length < 2) {
+      batchBar.style.display = "none";
+      if (batchExportBtn) batchExportBtn.style.display = "none";
+      return;
+    }
+    batchBar.style.display = "block";
+    if (batchExportBtn) batchExportBtn.style.display = "";
+    if (batchCountEl) batchCountEl.textContent = batch.length;
+    batchBar.innerHTML =
+      '<div class="batch-head"><strong>' + escapeHtml(t("batch_label")) + ' · ' +
+      escapeHtml(t("batch_count").replace("%s", batch.length)) + '</strong>' +
+      '<button id="batchClear" class="batch-clear" type="button">' + escapeHtml(t("batch_clear")) + '</button></div>' +
+      '<p class="muted tiny">' + escapeHtml(t("batch_tip")) + '</p><div class="batch-items"></div>';
+    const itemsBox = batchBar.querySelector(".batch-items");
+    batch.forEach((b, i) => {
+      const div = document.createElement("div");
+      div.className = "batch-item" + (i === batchIndex ? " active" : "");
+      div.title = b.name;
+      const im = document.createElement("img"); im.src = b.src; im.alt = b.name;
+      const nm = document.createElement("span"); nm.className = "bi-name"; nm.textContent = b.name;
+      const del = document.createElement("button");
+      del.className = "bi-del"; del.type = "button"; del.textContent = "×"; del.title = t("batch_remove");
+      del.addEventListener("click", (ev) => { ev.stopPropagation(); removeBatchItem(i); });
+      div.appendChild(im); div.appendChild(nm); div.appendChild(del);
+      div.addEventListener("click", () => { if (i !== batchIndex) { showBatchItem(i); renderBatchBar(); } });
+      itemsBox.appendChild(div);
+    });
+    const clearBtn = batchBar.querySelector("#batchClear");
+    if (clearBtn) clearBtn.addEventListener("click", clearBatch);
+  }
+
+  function removeBatchItem(i) {
+    saveCurrentCrop();
+    batch.splice(i, 1);
+    if (!batch.length) { clearBatch(); return; }
+    if (batchIndex >= batch.length) batchIndex = batch.length - 1;
+    else if (i < batchIndex) batchIndex--;
+    renderBatchBar();
+    showBatchItem(batchIndex);
+  }
+
+  function clearBatch() {
+    batch.length = 0; batchIndex = -1;
+    if (cropper) { cropper.destroy(); cropper = null; }
+    cropImg.removeAttribute("src");
+    cropStage.style.display = "none";
+    dropZone.style.display = "";
+    reUpload.style.display = "none";
+    emptyHint.style.display = "";
+    if (batchBar) batchBar.style.display = "none";
+    if (batchExportBtn) batchExportBtn.style.display = "none";
+    if (tpImg) { tpImg.removeAttribute("src"); tpImg.style.width = ""; tpImg.style.height = ""; }
+    if (tpEmpty) tpEmpty.style.display = "";
+    tpOverlay.innerHTML = "";
+    sizeEst.textContent = t("size_need_upload");
   }
 
   function onDrop(e) {
     e.preventDefault();
     dropZone.classList.remove("drag");
-    const file = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (file) loadFile(file);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) loadFiles(e.dataTransfer.files);
   }
 
   // ---------- 文字图层模型 ----------
@@ -896,6 +1026,79 @@
     }, fmt, q);
   }
 
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = reject;
+      im.src = src;
+    });
+  }
+
+  // ---------- 批量导出：逐图按同一裁剪框/文字图层/输出尺寸生成，打包 ZIP ----------
+  async function doBatchExport() {
+    if (!batch.length || typeof window.makeZip !== "function") { alert(t("batch_empty")); return; }
+    saveCurrentCrop();
+    const btn = batchExportBtn;
+    const originalHtml = btn ? btn.innerHTML : "";
+    const label = btn ? btn.querySelector("[data-i18n]") : null;
+    if (btn) btn.disabled = true;
+    try {
+      const opts = currentOpts();
+      let W = opts.width, H = opts.height;
+      if (!W || !H) {
+        const c = cropper && cropper.getCroppedCanvas(opts);
+        W = c ? c.width : 1000;
+        H = c ? c.height : Math.round(1000 / normalizedRatio());
+      }
+      const fmt = fmtSel.value;
+      const q = fmt === "image/png" ? undefined : parseFloat(quality.value);
+      const ext = fmt === "image/png" ? "png" : fmt === "image/jpeg" ? "jpg" : "webp";
+      const ratio = normalizedRatio();
+      const entries = [];
+      const usedNames = Object.create(null);
+
+      for (let i = 0; i < batch.length; i++) {
+        if (label) label.textContent = t("batch_processing").replace("%s", i + 1).replace("%s", batch.length);
+        await new Promise((r) => setTimeout(r, 0));  // 让进度文字有机会绘制
+        const item = batch[i];
+        const img = await loadImage(item.src);
+        const crop = item.crop || defaultCrop(ratio);
+        const sx = clamp(crop.x, 0, 0.999) * img.naturalWidth;
+        const sy = clamp(crop.y, 0, 0.999) * img.naturalHeight;
+        const sw = Math.max(1, clamp(crop.w, 0.001, 1) * img.naturalWidth);
+        const sh = Math.max(1, clamp(crop.h, 0.001, 1) * img.naturalHeight);
+        const c = document.createElement("canvas");
+        c.width = W; c.height = H;
+        c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+        const composed = applyCircleMask(composeText(c, state.layers));
+        const blob = await new Promise((res) => composed.toBlob(res, fmt, q));
+        if (!blob) throw new Error("toBlob failed");
+        const stem = (item.name.replace(/\.[^.]+$/, "") || "image").replace(/[\\/:*?"<>|]/g, "_");
+        let name = `${stem}-${W}x${H}.${ext}`, n = 2;
+        while (usedNames[name]) name = `${stem}-${W}x${H}-${n++}.${ext}`;
+        usedNames[name] = 1;
+        entries.push({ name: name, blob: blob });
+      }
+
+      const zip = await window.makeZip(entries);
+      const url = URL.createObjectURL(zip);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `batch-${W}x${H}-${entries.length}images.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      alert(t("batch_done").replace("%s", entries.length));
+    } catch (err) {
+      console.error("batch export failed:", err);
+      alert(t("err_batch_fail"));
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+    }
+  }
+
   // ---------- 面板折叠（窄屏手风琴；桌面端始终展开） ----------
   // 痛点：手机端左栏三块面板 + 上传/裁剪/预览竖着堆，页面无限长。
   // 方案：≤860px 时面板标题变为可点击折叠头，设置类操作完成自动收起，把屏幕让给图片区；
@@ -947,7 +1150,10 @@
     bindLayerInputs();
     bindPanelCollapse();
 
-    fileInput.addEventListener("change", (e) => loadFile(e.target.files[0]));
+    fileInput.addEventListener("change", (e) => {
+      loadFiles(e.target.files);
+      e.target.value = "";  // 允许再次选择同一批文件
+    });
     reUpload.addEventListener("click", () => fileInput.click());
     dropZone.addEventListener("click", () => fileInput.click());
     dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("drag"); });
@@ -974,6 +1180,7 @@
       doExport();
       setPanelCollapsed($("#panelExport"), true);  // 导出完成即收起，窄屏下直接看到结果
     });
+    if (batchExportBtn) batchExportBtn.addEventListener("click", doBatchExport);
     dlLink.addEventListener("click", (e) => {
       if (!lastBlobUrl) { e.preventDefault(); doExport(); }  // 尚未导出过：先执行导出（完成后自动下载）
     });
