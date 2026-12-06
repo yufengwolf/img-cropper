@@ -28,6 +28,27 @@
 
   function lang() { return getLang(); }
   function pick(d) { return d[lang()] || d.zh || ""; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
+  // 速查表比例标签（与工具页 cleanRatio 同逻辑，导航页独立使用）
+  function ratioLabel(w, h) {
+    var r = w / h, common = [[1,1],[4,3],[3,2],[16,9],[3,4],[2,3],[9,16],[5,4],[4,5],[2,1],[1,2],[3,1],[1,3],[16,10],[5,3],[3,5],[7,5],[5,7]];
+    var best = null, bd = 1e9;
+    for (var i = 0; i < common.length; i++) { var d = Math.abs(r - common[i][0] / common[i][1]); if (d < bd) { bd = d; best = common[i]; } }
+    if (bd < 0.02) return best[0] + ":" + best[1];
+    return r >= 1 ? r.toFixed(2) + ":1" : "1:" + (1 / r).toFixed(2);
+  }
+  function renderSpecTable() {
+    var tb = document.getElementById("specBody");
+    if (!tb || typeof SPEC_ROWS === "undefined" || typeof PRESET_MAP === "undefined") return;
+    tb.innerHTML = "";
+    SPEC_ROWS.forEach(function (row) {
+      var p = PRESETS[row[0]], it = PRESET_MAP[row[1]];
+      if (!p || !it) return;
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(tName(p.label)) + "</td><td>" + esc(tName(it.name)) + "</td><td>" + it.w + "×" + it.h + "</td><td>" + ratioLabel(it.w, it.h) + "</td>";
+      tb.appendChild(tr);
+    });
+  }
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     var meta = document.querySelector('meta[name="theme-color"]');
@@ -46,6 +67,11 @@
       var k = el.getAttribute("data-t");
       if (T[k]) el.textContent = pick(T[k]);
     });
+    // SEO 内容区复用全局 i18n 词典（与工具页同源，切换语言同步）
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      el.textContent = t(el.getAttribute("data-i18n"));
+    });
+    renderSpecTable();
     var fb = document.querySelector("[data-t='footer']");
     if (fb) fb.textContent = pick(T.footer).replace("%Y", new Date().getFullYear());
 
