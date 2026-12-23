@@ -147,7 +147,7 @@ button { cursor: pointer; }
 
 /* ---------- 共享侧栏布局占位（样式由 yufeng 的 rail.css 远程提供） ---------- */
 :root { --rail-w: 236px; }
-body.rail-collapsed { --rail-w: 74px; }
+body.rail-collapsed { --rail-w: 92px; }
 
 /* ---------- 页面标题区 ---------- */
 .page-head { padding: 42px 0 20px; }
